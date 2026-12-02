@@ -2,7 +2,7 @@
 
 > A modern, terminal-based active recall and memorization tool for code snippets, poetry, prose, and speeches.
 
-`recall` turns rote memorization into an interactive, step-by-step game. It builds muscle memory and mental retention by progressively revealing text unit-by-unit (words or lines), prompting you to reproduce it, and giving you instant visual feedback with colorized diffs.
+`recall` turns rote memorization into an interactive, step-by-step game. It builds muscle memory and mental retention by progressively revealing text unit-by-unit (words, lines, or custom-delimited chunks), prompting you to reproduce it, and giving you instant visual feedback with colorized diffs.
 
 ---
 
@@ -16,6 +16,8 @@
 - **💡 Active-Recall Hints**: Stuck on a level? Type `:h` or `hint` to reveal the first letters of words with the rest masked out.
 - **📚 Built-in Deck Library**: Comes preloaded with Python idioms, Matplotlib/Seaborn visualization setups, poetry (*Invictus*), French phrases, and Git workflows.
 - **💾 Custom Decks**: Easily save your own snippets and study decks using `recall add <name>`.
+- **↩️ Resume Sessions**: Progress is saved automatically so unfinished sessions can be resumed later.
+- **🔣 Custom Delimiters**: Split recall chunks using a literal separator such as `;` or ` | `.
 - **📊 Performance Scorecard**: Detailed end-of-session breakdown with total attempts, accuracy percentage, hints used, and completion time.
 - **⚡ Clean CLI Experience**: Built with [Rich](https://github.com/Textualize/rich), featuring cross-platform screen clearing, progress bars, and zero screen clutter.
 
@@ -59,7 +61,8 @@ Select an action:
   4. Practice from Snippet Library
   5. Load from a File
   6. View Snippet Library
-  7. Exit
+  7. Resume unfinished session
+  8. Exit
 ```
 
 ---
@@ -82,6 +85,12 @@ recall start -f script.py --ignore-whitespace
 
 # Case-insensitive recall
 recall start -t "To be or not to be" --ignore-case
+
+# Memorize a semicolon-separated list, keeping separators when you type it back
+recall start -t "alpha;beta;gamma" --delimiter ";"
+
+# Resume the last unfinished session
+recall resume
 ```
 
 #### In-Game Shortcuts
@@ -89,6 +98,7 @@ During any active recall level:
 - Type `:h` or `hint` to view an active-recall hint.
 - Type `:q` or `quit` to end the session early.
 - Type `END` on a new line when submitting multi-line code.
+- Progress is saved automatically. Choose **Resume unfinished session** from the interactive menu or run `recall resume` to continue later.
 
 #### Browse and inspect snippet decks
 ```bash
@@ -102,16 +112,6 @@ recall show data_viz
 #### Save a custom snippet to your personal library
 ```bash
 recall add my_sql_query -d "Window function template" -l sql
-```
-
----
-
-## 🧪 Running Tests
-
-The test suite uses Python's standard `unittest` framework with no external test runners required:
-
-```bash
-python -m unittest discover -s tests
 ```
 
 ---

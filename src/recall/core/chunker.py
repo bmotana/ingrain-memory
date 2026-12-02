@@ -5,23 +5,35 @@ Supports splitting by words, lines, or logical blocks.
 
 from typing import List, Literal
 
-ChunkUnit = Literal["word", "line"]
+ChunkUnit = Literal["word", "line", "delimiter"]
 
 
-def chunk_text(text: str, unit: ChunkUnit = "word", strip_empty: bool = True) -> List[str]:
+def chunk_text(
+    text: str,
+    unit: ChunkUnit = "word",
+    strip_empty: bool = True,
+    delimiter: str = ",",
+) -> List[str]:
     """
     Splits input text into discrete memorization units (words or lines).
 
     Args:
         text: The source string to chunk.
-        unit: 'word' for word-by-word recall, or 'line' for line-by-line recall.
+        unit: 'word', 'line', or 'delimiter' for splitting by a literal separator.
         strip_empty: Whether to discard empty lines/tokens.
+        delimiter: Literal separator used when unit is 'delimiter'.
 
     Returns:
         List of non-empty string chunks.
     """
     if not text:
         return []
+
+    if unit == "delimiter":
+        if not delimiter:
+            raise ValueError("Delimiter must not be empty.")
+        chunks = text.split(delimiter)
+        return [chunk for chunk in chunks if chunk.strip()] if strip_empty else chunks
 
     # Standardize line breaks
     normalized_text = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -46,7 +58,7 @@ def chunk_text(text: str, unit: ChunkUnit = "word", strip_empty: bool = True) ->
         return raw_words
 
     else:
-        raise ValueError(f"Unknown chunk unit: {unit}. Must be 'word' or 'line'.")
+        raise ValueError(f"Unknown chunk unit: {unit}. Must be 'word', 'line', or 'delimiter'.")
 
 
 def detect_unit(text: str) -> ChunkUnit:

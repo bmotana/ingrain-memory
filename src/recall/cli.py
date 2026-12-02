@@ -23,6 +23,7 @@ from rich.prompt import Prompt
 from recall import __version__
 from recall.core.chunker import chunk_text, detect_unit
 from recall.core.session import RecallSession
+from recall.core.progress import load_progress, save_progress
 from recall.core.library import LibraryManager, DeckSnippet
 from recall.modes import TypingMode, CodeMode, OralMode
 from recall.ui.console import console, show_banner, clear_screen
@@ -58,6 +59,9 @@ def execute_session(
     language: Optional[str] = None,
     case_sensitive: bool = True,
     ignore_whitespace: bool = False,
+    delimiter: Optional[str] = None,
+    progress_path: Optional[Path] = None,
+    saved_progress: Optional[dict] = None,
 ) -> None:
     """Prepares and launches the active recall session."""
     if not text.strip():
@@ -66,13 +70,31 @@ def execute_session(
 
     # Auto-detect unit if not explicitly specified
     chunk_unit = unit if unit else detect_unit(text)
-    chunks = chunk_text(text, unit=chunk_unit)
+    delimiter_value = delimiter if delimiter is not None else ","
+    if delimiter is not None and unit is None:
+        chunk_unit = "delimiter"
+    chunks = chunk_text(text, unit=chunk_unit, delimiter=delimiter_value)
 
     if not chunks:
         console.print("[bold red]Error:[/] Could not extract any chunks from the provided text.")
         return
 
-    session = RecallSession(chunks=chunks, unit=chunk_unit)
+    settings = {
+        "text": text, "mode": mode_name, "unit": chunk_unit, "language": language,
+        "case_sensitive": case_sensitive, "ignore_whitespace": ignore_whitespace,
+        "delimiter": delimiter_value,
+    }
+    session = RecallSession(
+        chunks=chunks,
+        unit=chunk_unit,
+        delimiter=delimiter_value,
+        current_level=(saved_progress or {}).get("current_level", 1),
+        attempts={int(k): v for k, v in (saved_progress or {}).get("attempts", {}).items()},
+        hints_used={int(k): v for k, v in (saved_progress or {}).get("hints_used", {}).items()},
+        on_change=(lambda current: save_progress(progress_path, current, settings)) if progress_path else None,
+    )
+    if progress_path:
+        save_progress(progress_path, session, settings)
 
     mode_map = {
         "typing": TypingMode(
@@ -94,6 +116,11 @@ def execute_session(
 
     mode_runner = mode_map.get(mode_name.lower(), mode_map["typing"])
     mode_runner.run(session)
+    if progress_path:
+        if session.is_completed:
+            progress_path.unlink(missing_ok=True)
+        else:
+            save_progress(progress_path, session, settings)
 
 
 def interactive_paste() -> str:
@@ -130,12 +157,13 @@ def interactive_menu(library: LibraryManager) -> None:
             "[bold bright_yellow]4.[/] [bright_blue]Practice from Snippet Library[/]\n"
             "[bold bright_yellow]5.[/] [bright_cyan]Load from a File[/]\n"
             "[bold bright_yellow]6.[/] [bright_green]View Snippet Library[/]\n"
-            "[bold bright_yellow]7.[/] [bright_red]Exit[/]",
+            "[bold bright_yellow]7.[/] [bright_cyan]Resume unfinished session[/]\n"
+            "[bold bright_yellow]8.[/] [bright_red]Exit[/]",
             title="[bold bright_magenta]Select an action[/]", border_style="bright_cyan", padding=(1, 2),
         ))
 
         try:
-            choice = input("Enter choice [1-7]: ").strip()
+            choice = input("Enter choice [1-8]: ").strip()
         except (KeyboardInterrupt, EOFError):
             console.print("\n[yellow]Goodbye![/]")
             sys.exit(0)
@@ -215,7 +243,23 @@ def interactive_menu(library: LibraryManager) -> None:
             display_samples_table(library)
             input("Press Enter to return to menu...")
 
-        elif choice in ("7", "q", "quit", "exit"):
+        elif choice == "7":
+            progress_path = library.user_dir / "session.json"
+            saved = load_progress(progress_path)
+            if saved:
+                execute_session(
+                    text=saved["text"], mode_name=saved.get("mode", "typing"),
+                    unit=saved.get("unit"), language=saved.get("language"),
+                    case_sensitive=saved.get("case_sensitive", True),
+                    ignore_whitespace=saved.get("ignore_whitespace", False),
+                    delimiter=saved.get("delimiter", ","), progress_path=progress_path,
+                    saved_progress=saved,
+                )
+            else:
+                console.print("[yellow]No unfinished session was found.[/]")
+                input("Press Enter to continue...")
+
+        elif choice in ("8", "q", "quit", "exit"):
             console.print("\n[yellow]Goodbye![/]")
             sys.exit(0)
 
@@ -243,9 +287,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     start_p.add_argument(
         "-u", "--unit",
-        choices=["word", "line"],
+        choices=["word", "line", "delimiter"],
         default=None,
-        help="Chunking unit: 'word' or 'line' (default: auto-detected)",
+        help="Chunking unit: 'word', 'line', or 'delimiter' (default: auto-detected)",
+    )
+    start_p.add_argument(
+        "--delimiter",
+        default=None,
+        help="Split into recall chunks using this literal separator (e.g. ';' or ' | ').",
     )
     start_p.add_argument("-l", "--lang", type=str, default=None, help="Syntax language for code mode (e.g. python, bash)")
     start_p.add_argument("--ignore-whitespace", action="store_true", help="Ignore extra spaces/tabs in comparisons")
@@ -253,6 +302,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Samples command
     subparsers.add_parser("samples", help="List all available practice samples and decks")
+    subparsers.add_parser("resume", help="Resume the last unfinished recall session")
 
     # Show command
     show_p = subparsers.add_parser("show", help="Show snippet content from library")
@@ -282,6 +332,22 @@ def main() -> None:
 
     if args.command == "samples":
         display_samples_table(library)
+        return
+
+    elif args.command == "resume":
+        progress_path = library.user_dir / "session.json"
+        saved = load_progress(progress_path)
+        if not saved:
+            console.print("[yellow]No unfinished session was found.[/]")
+            return
+        execute_session(
+            text=saved["text"], mode_name=saved.get("mode", "typing"),
+            unit=saved.get("unit"), language=saved.get("language"),
+            case_sensitive=saved.get("case_sensitive", True),
+            ignore_whitespace=saved.get("ignore_whitespace", False),
+            delimiter=saved.get("delimiter", ","), progress_path=progress_path,
+            saved_progress=saved,
+        )
         return
 
     elif args.command == "show":
@@ -319,6 +385,9 @@ def main() -> None:
         text_to_memorize = ""
         mode = args.mode
         unit = args.unit
+        delimiter = args.delimiter
+        if args.delimiter is not None and unit is None:
+            unit = "delimiter"
         lang = args.lang
 
         if args.sample:
@@ -366,6 +435,8 @@ def main() -> None:
             language=lang,
             case_sensitive=not args.ignore_case,
             ignore_whitespace=args.ignore_whitespace,
+            delimiter=delimiter,
+            progress_path=library.user_dir / "session.json",
         )
     else:
         parser.print_help()

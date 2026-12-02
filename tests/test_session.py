@@ -11,6 +11,23 @@ class TestSession(unittest.TestCase):
         self.assertEqual(session.current_revealed_chunks, ["word1"])
         self.assertFalse(session.is_completed)
 
+    def test_session_can_resume_saved_progress(self):
+        session = RecallSession(
+            ["first", "second", "third"], unit="word", current_level=2,
+            attempts={1: 1, 2: 2}, hints_used={2: 1},
+        )
+        self.assertEqual(session.current_revealed_chunks, ["first", "second"])
+        self.assertEqual(session.attempts[2], 2)
+        self.assertEqual(session.hints_used[2], 1)
+
+    def test_progress_callback_runs_on_state_changes(self):
+        snapshots = []
+        session = RecallSession(["first", "second"], on_change=lambda current: snapshots.append(current.current_level))
+        session.record_attempt(False)
+        session.get_hint()
+        session.advance()
+        self.assertEqual(snapshots, [1, 1, 2])
+
     def test_session_progression(self):
         chunks = ["line1", "line2"]
         session = RecallSession(chunks, unit="line")

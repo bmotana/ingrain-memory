@@ -32,6 +32,7 @@ class TypingMode(BaseMode):
                 session.current_revealed_chunks,
                 unit=session.unit,
                 language=self.language,
+                delimiter=session.delimiter,
             )
 
             wait_for_enter("Memorize this part and press Enter to hide it...")
@@ -46,7 +47,7 @@ class TypingMode(BaseMode):
                 if hint_to_show:
                     console.print(f"[bold yellow]💡 Hint:[/] {hint_to_show}\n")
 
-                user_input = prompt_recall_lines(unit=session.unit)
+                user_input = prompt_recall_lines(unit=session.unit, delimiter=session.delimiter)
 
                 # Check for special commands
                 if len(user_input) == 1 and user_input[0].strip().lower() in (":q", "quit", "q"):

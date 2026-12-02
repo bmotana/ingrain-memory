@@ -49,9 +49,11 @@ def show_session_header(level: int, total_levels: int, mode_name: str) -> None:
     console.print(Panel(header, border_style="bright_blue", padding=(0, 2), title="[bold yellow]STUDY PROGRESS[/]"))
 
 
-def show_target_content(chunks: List[str], unit: str = "line", language: Optional[str] = None) -> None:
+def show_target_content(
+    chunks: List[str], unit: str = "line", language: Optional[str] = None, delimiter: str = ","
+) -> None:
     """Renders the text to be memorized inside a styled panel."""
-    content = "\n".join(chunks) if unit == "line" else " ".join(chunks)
+    content = "\n".join(chunks) if unit == "line" else (delimiter if unit == "delimiter" else " ").join(chunks)
 
     if language and language not in ("text", "none"):
         try:
@@ -82,17 +84,17 @@ def wait_for_enter(prompt_text: str = "Memorize this and press Enter to hide..."
         sys.exit(0)
 
 
-def prompt_recall_lines(unit: str = "line") -> List[str]:
+def prompt_recall_lines(unit: str = "line", delimiter: str = ",") -> List[str]:
     """
     Prompts the user to input their recalled text.
     For lines: reads until 'END' or blank double-enter.
     For words: reads a single line.
     """
-    if unit == "word":
+    if unit in ("word", "delimiter"):
         console.print("[bold cyan]Type the recalled sentence so far:[/]")
         try:
             line = input("> ")
-            return line.strip().split()
+            return line.strip().split(delimiter) if unit == "delimiter" else line.strip().split()
         except (KeyboardInterrupt, EOFError):
             console.print("\n[yellow]Session interrupted.[/]")
             sys.exit(0)

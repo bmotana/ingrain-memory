@@ -4,7 +4,7 @@ Session manager that tracks progress, levels, attempts, hints, and elapsed time.
 
 from dataclasses import dataclass, field
 import time
-from typing import List, Dict, Optional, Literal
+from typing import List, Dict, Optional, Literal, Callable
 from recall.core.chunker import ChunkUnit
 
 
@@ -24,15 +24,24 @@ class RecallSession:
     Each level adds one chunk to the target to remember.
     """
 
-    def __init__(self, chunks: List[str], unit: ChunkUnit = "word"):
+    def __init__(self, chunks: List[str], unit: ChunkUnit = "word", delimiter: str = ",",
+                 current_level: int = 1, attempts: Optional[Dict[int, int]] = None,
+                 hints_used: Optional[Dict[int, int]] = None,
+                 on_change: Optional[Callable[["RecallSession"], None]] = None):
         if not chunks:
             raise ValueError("RecallSession requires at least one chunk to memorize.")
         self.chunks = chunks
         self.unit = unit
-        self.current_level = 1
+        self.delimiter = delimiter
+        if not 1 <= current_level <= len(chunks):
+            raise ValueError("current_level must be between 1 and the number of chunks.")
+        self.current_level = current_level
         self.total_levels = len(chunks)
-        self.attempts: Dict[int, int] = {i: 0 for i in range(1, self.total_levels + 1)}
-        self.hints_used: Dict[int, int] = {i: 0 for i in range(1, self.total_levels + 1)}
+        self.attempts = {i: 0 for i in range(1, self.total_levels + 1)}
+        self.hints_used = {i: 0 for i in range(1, self.total_levels + 1)}
+        self.attempts.update(attempts or {})
+        self.hints_used.update(hints_used or {})
+        self.on_change = on_change
         self.start_time = time.time()
         self.end_time: Optional[float] = None
         self._completed = False
@@ -54,10 +63,12 @@ class RecallSession:
     def record_attempt(self, success: bool) -> None:
         """Record an attempt for the current level."""
         self.attempts[self.current_level] += 1
+        self._save_progress()
 
     def record_hint(self) -> None:
         """Record hint usage for current level."""
         self.hints_used[self.current_level] += 1
+        self._save_progress()
 
     def advance(self) -> bool:
         """
@@ -67,9 +78,15 @@ class RecallSession:
         if self.current_level >= self.total_levels:
             self._completed = True
             self.end_time = time.time()
+            self._save_progress()
             return False
         self.current_level += 1
+        self._save_progress()
         return True
+
+    def _save_progress(self) -> None:
+        if self.on_change:
+            self.on_change(self)
 
     def get_hint(self) -> str:
         """
@@ -78,7 +95,7 @@ class RecallSession:
         """
         self.record_hint()
         target = self.latest_chunk
-        if self.unit == "word":
+        if self.unit in ("word", "delimiter"):
             # For a single word: reveal first letter and length
             if len(target) <= 2:
                 return target[0] + "_" * (len(target) - 1)
